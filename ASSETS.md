@@ -23,7 +23,7 @@ licenses and are not part of this artwork grant.
 ## Permission
 
 To the extent copyright or similar rights exist and are held by the In Every
-Room project owner, `@annieandkai-bot`, those rights in the files listed above
+Room project owner, `@Annie-KDE`, those rights in the files listed above
 are licensed under [CC BY-NC 4.0](LICENSE-ARTWORK.md). The assets may be copied,
 shared, and adapted for non-commercial purposes with attribution and the other
 license conditions.

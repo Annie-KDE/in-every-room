@@ -60,6 +60,11 @@ const forbiddenContent = [
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
 ];
 
+// This exact public project identity is safe to publish. Mask it before the
+// personal-name scan so a canonical repository URL does not create a false
+// positive while bare private/canon names remain forbidden.
+const allowedPublicIdentifiers = ["Annie-KDE"];
+
 const allowedEmails = new Set(["seedy@sites.test"]);
 const emailPattern = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const findings = [];
@@ -96,8 +101,12 @@ async function walk(directory) {
 
     if (!textExtensions.has(extension) || relativePath === "scripts/privacy-check.mjs") continue;
     const content = await readFile(absolutePath, "utf8");
+    const contentForForbiddenScan = allowedPublicIdentifiers.reduce(
+      (sanitized, identifier) => sanitized.replaceAll(identifier, "PUBLIC_PROJECT_OWNER"),
+      content,
+    );
     for (const [label, pattern] of forbiddenContent) {
-      if (pattern.test(content)) findings.push(`${relativePath}: contains ${label}`);
+      if (pattern.test(contentForForbiddenScan)) findings.push(`${relativePath}: contains ${label}`);
       pattern.lastIndex = 0;
     }
     for (const match of content.matchAll(emailPattern)) {

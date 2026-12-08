@@ -1,8 +1,8 @@
 # Included artwork license
 
-Licensor: In Every Room project owner, `@annieandkai-bot`
+Licensor: In Every Room project owner, `@Annie-KDE`
 
-Canonical repository: <https://github.com/annieandkai-bot/in-every-room>
+Canonical repository: <https://github.com/Annie-KDE/in-every-room>
 
 To the extent copyright or similar rights exist in the generated visual assets
 listed in [ASSETS.md](ASSETS.md), and to the extent those rights are held by the
@@ -19,7 +19,7 @@ restrictions that prevent the licensed uses.
 
 Suggested attribution:
 
-> In Every Room included artwork by @annieandkai-bot, generated with OpenAI tools and used under CC BY-NC 4.0. Changes: [describe changes or say none].
+> In Every Room included artwork by @Annie-KDE, generated with OpenAI tools and used under CC BY-NC 4.0. Changes: [describe changes or say none].
 
 This artwork license does not apply to project-owned software, which is covered
 by the top-level MIT license, or to third-party fonts and vendored components,

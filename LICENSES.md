@@ -6,7 +6,7 @@ fonts, and vendored components do not have the same permission terms.
 | Material | Scope | License |
 | --- | --- | --- |
 | Project-owned application code and documentation | Source files in this repository except the exclusions below | [MIT](LICENSE) |
-| Included emerald artwork and sample covers | Files listed in [ASSETS.md](ASSETS.md) | [CC BY-NC 4.0](LICENSE-ARTWORK.md), only to the extent licensable rights exist and are held by `@annieandkai-bot` |
+| Included emerald artwork and sample covers | Files listed in [ASSETS.md](ASSETS.md) | [CC BY-NC 4.0](LICENSE-ARTWORK.md), only to the extent licensable rights exist and are held by `@Annie-KDE` |
 | Newsreader font | `public/fonts/Newsreader-Variable.woff2` | SIL Open Font License in `public/fonts/licenses/Newsreader-OFL.txt` |
 | Source Sans 3 font | `public/fonts/SourceSans3-Variable.woff2` | SIL Open Font License in `public/fonts/licenses/SourceSans3-LICENSE.md` |
 | shadcn-derived UI source and configuration | `components.json` and `components/ui/` | MIT terms in `components/ui/SHADCN-LICENSE.md` |
