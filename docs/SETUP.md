@@ -86,8 +86,9 @@ apply every SQL migration in drizzle/ in filename order with cf using
 --dir drizzle. Do not upload personal media. After deployment, verify in an
 incognito window that only the password door appears. Then use one disposable
 audio clip and cover to test upload, playback, seeking, favourite, progress
-saving, and offline saving. Run the privacy, runtime audit, lint, typecheck, and
-build checks before declaring it finished.
+saving, offline saving, and confirmed deletion. Verify the story disappears
+without a manual reload and remains absent after a refresh. Run the privacy,
+runtime audit, lint, typecheck, and build checks before declaring it finished.
 ```
 
 Cloudflare authentication is protected. Complete it yourself when the browser
@@ -174,7 +175,7 @@ Use a long random password. The starter does not include a durable brute-force
 limiter, so add a Cloudflare rate-limiting rule to the login route before sharing
 the URL widely.
 
-## 9. Run the five-minute test ritual
+## 9. Run the disposable-story test ritual
 
 Use a disposable audio clip and cover that contain no private information.
 
@@ -183,9 +184,14 @@ Use a disposable audio clip and cover that contain no private information.
 3. Mark it as a favourite and refresh the page.
 4. Listen for at least 15 seconds, refresh, and confirm the progress is remembered.
 5. Save it offline, switch the device briefly offline, and play the saved story.
+6. Return online, delete it from the story detail screen, approve the explicit
+   confirmation, and confirm it disappears immediately without a manual reload.
+7. Refresh and confirm it does not return. The app should also clear that story's
+   explicitly saved audio and cover from this browser; copies saved in another
+   browser or device must be cleared there.
 
 If those checks pass, the database, media storage, range streaming, state saving,
-and offline cache are speaking to one another.
+offline cache, and deletion path are speaking to one another.
 
 ## 10. Install it on Android
 

@@ -373,7 +373,11 @@
 
 .emerald-screen-player {
   top: 0;
-  bottom: 0;
+  bottom: var(--emerald-nav-height);
+}
+
+.emerald-screen-player .emerald-player-view {
+  padding-bottom: 22px;
 }
 
 .emerald-screen.with-emerald-mini {
@@ -939,18 +943,37 @@
   line-height: 1.56;
 }
 
-.emerald-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 17px 0;
+.emerald-detail-room {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 0 11px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: #bfb2a1;
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: .88rem;
 }
 
-.emerald-tags span {
-  padding: 6px 10px;
+.emerald-detail-room small {
+  color: #9f9485;
+  font: inherit;
+}
+
+.emerald-detail-room span {
+  padding: 4px 2px 3px;
   border-bottom: 1px solid rgba(223, 174, 98, .36);
-  color: #cbbdab;
-  font-size: .79rem;
+  color: #dfc79f;
+  transition: border-color .2s ease, color .2s ease;
+}
+
+.emerald-detail-room:hover span,
+.emerald-detail-room:focus-visible span {
+  border-color: rgba(235, 181, 96, .82);
+  color: #f0c681;
 }
 
 .emerald-detail-actions {
@@ -958,6 +981,10 @@
   grid-template-columns: minmax(0, 1fr) 48px 48px;
   gap: 9px;
   align-items: center;
+}
+
+.emerald-detail-actions.has-options {
+  grid-template-columns: minmax(0, 1fr) repeat(3, 48px);
 }
 
 .emerald-primary-action {
@@ -1525,8 +1552,7 @@
   filter: drop-shadow(0 0 7px rgba(235, 174, 91, .3));
 }
 
-.emerald-nav-button.active svg,
-.emerald-nav-button.center svg {
+.emerald-nav-button.active svg {
   opacity: 1;
   filter: saturate(1.02) brightness(1.06) drop-shadow(0 0 5px rgba(235, 174, 91, .22));
 }
@@ -1544,6 +1570,19 @@
 .emerald-nav-button.center svg {
   width: 46px;
   height: 46px;
+  opacity: .84;
+  filter: saturate(.78) brightness(.88);
+}
+
+.emerald-nav-button.center.active > span {
+  box-shadow:
+    0 0 0 4px rgba(2, 26, 19, .96),
+    0 0 15px rgba(232, 173, 87, .22);
+}
+
+.emerald-nav-button.center.active svg {
+  opacity: 1;
+  filter: saturate(1.02) brightness(1.06) drop-shadow(0 0 5px rgba(235, 174, 91, .22));
 }
 
 .emerald-nav-button.center small {
@@ -1567,6 +1606,150 @@
 .emerald-upload-sheet .gold-button svg {
   width: 22px;
   height: 22px;
+}
+
+.emerald-room-helper {
+  margin: -2px 0 0;
+  color: #9f9a8d;
+  font-size: .73rem;
+  line-height: 1.35;
+}
+
+.emerald-room-suggestions {
+  display: flex;
+  gap: 7px;
+  margin: 0 -2px;
+  padding: 1px 2px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.emerald-room-suggestions::-webkit-scrollbar {
+  display: none;
+}
+
+.emerald-room-suggestions button {
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border: 1px solid rgba(213, 166, 94, .36);
+  border-radius: 999px;
+  background: rgba(8, 47, 34, .58);
+  color: #d7c7b1;
+  cursor: pointer;
+  font-size: .76rem;
+  transition: border-color .2s ease, background .2s ease, color .2s ease;
+}
+
+.emerald-room-suggestions button[aria-pressed="true"] {
+  border-color: rgba(235, 181, 96, .82);
+  background: rgba(58, 105, 78, .68);
+  color: #f0c681;
+}
+
+.emerald-room-suggestions button:disabled {
+  cursor: wait;
+  opacity: .58;
+}
+
+.emerald-story-options-sheet {
+  max-height: 84svh;
+  overflow-y: auto;
+  padding: 10px max(18px, calc((100vw - 500px) / 2)) calc(20px + env(safe-area-inset-bottom));
+  border-color: rgba(216, 179, 119, .32);
+  border-radius: 28px 28px 0 0;
+  background:
+    radial-gradient(circle at 85% 4%, rgba(229, 172, 84, .09), transparent 28%),
+    #03241a;
+  color: #f1e9dc;
+}
+
+.emerald-story-options-sheet [data-slot="sheet-title"] {
+  color: #f2e6d5;
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 400;
+}
+
+.emerald-story-options-sheet [data-slot="sheet-description"] {
+  color: #aaa397;
+  font-family: var(--font-ui);
+}
+
+.emerald-story-options,
+.emerald-delete-confirmation {
+  padding: 0 16px 8px;
+}
+
+.emerald-delete-intent {
+  width: 100%;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid rgba(202, 111, 92, .32);
+  border-radius: 15px;
+  background: rgba(88, 34, 28, .16);
+  color: #e7bbb0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.emerald-delete-intent span {
+  font-size: .92rem;
+  font-weight: 650;
+}
+
+.emerald-delete-intent small {
+  color: #b7a39a;
+  font-size: .75rem;
+}
+
+.emerald-delete-confirmation > p {
+  margin: 0 0 15px;
+  color: #c9bbae;
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+.emerald-delete-confirmation .emerald-delete-error {
+  margin: -3px 0 14px;
+  color: #f0a5a5;
+}
+
+.emerald-delete-confirmation > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.emerald-delete-cancel,
+.emerald-delete-confirm {
+  min-height: 48px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.emerald-delete-cancel {
+  border: 1px solid rgba(218, 172, 103, .38);
+  background: rgba(2, 31, 23, .42);
+  color: #d9cdbd;
+}
+
+.emerald-delete-confirm {
+  border: 1px solid rgba(218, 125, 102, .5);
+  background: rgba(126, 54, 43, .56);
+  color: #ffe4dc;
+}
+
+.emerald-delete-cancel:disabled,
+.emerald-delete-confirm:disabled {
+  cursor: wait;
+  opacity: .58;
 }
 
 @keyframes emerald-welcome-in {
@@ -1649,6 +1832,20 @@
 
   .emerald-story-copy > strong {
     font-size: 1rem;
+  }
+
+  .emerald-detail-actions.has-options {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+    gap: 6px;
+  }
+
+  .emerald-detail-actions.has-options .emerald-round-action {
+    width: 44px;
+    height: 44px;
+  }
+
+  .emerald-detail-actions.has-options .emerald-primary-action {
+    font-size: .79rem;
   }
 
   .emerald-welcome h1 {

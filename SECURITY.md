@@ -4,7 +4,7 @@
 
 This repository supports one password-protected Cloudflare Worker deployment per
 listener. It is not a multi-user identity system. Anyone with the deployment's
-password receives the same library access.
+password can view, upload, change, and delete stories in the same library.
 
 Use a unique random `LIBRARY_PASSWORD` of at least 16 characters and an unrelated
 `SESSION_SECRET` of at least 32 random characters. The application rejects short

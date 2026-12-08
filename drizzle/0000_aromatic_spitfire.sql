@@ -12,7 +12,7 @@ CREATE TABLE `stories` (
 	`audio_key` text NOT NULL,
 	`audio_type` text NOT NULL,
 	`audio_name` text NOT NULL,
-	`room` text DEFAULT 'Unsorted Universes' NOT NULL,
+	`room` text DEFAULT 'Elsewhere' NOT NULL,
 	`is_favourite` integer DEFAULT false NOT NULL,
 	`progress_seconds` integer DEFAULT 0 NOT NULL,
 	`created_at` text DEFAULT CURRENT_TIMESTAMP NOT NULL

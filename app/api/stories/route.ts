@@ -4,6 +4,10 @@ import { getDb } from "@/db";
 import { stories } from "@/db/schema";
 import { requireApiUser } from "@/app/api/auth";
 import { isSameOriginRequest } from "@/app/library-auth";
+import {
+  canonicalRoomName,
+  displayRoomName,
+} from "@/lib/story-metadata";
 
 const MAX_AUDIO_BYTES = 80 * 1024 * 1024;
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
@@ -50,7 +54,7 @@ function toClientStory(row: typeof stories.$inferSelect) {
     tags: safeTags(row.tags),
     cover: `/api/stories/${row.id}/cover`,
     audioUrl: `/api/stories/${row.id}/audio`,
-    room: row.room,
+    room: displayRoomName(row.room),
     isFavourite: row.isFavourite,
     progressSeconds: row.progressSeconds,
     createdAt: row.createdAt,
@@ -95,7 +99,7 @@ export async function POST(request: Request) {
     const narrator = String(form.get("narrator") ?? "").trim();
     const description = String(form.get("description") ?? "").trim();
     const kind = String(form.get("kind") ?? "A narrated story").trim();
-    const room = String(form.get("room") ?? "Unsorted Universes").trim();
+    const requestedRoom = form.get("room");
     const tags = String(form.get("tags") ?? "")
       .split(",")
       .map((tag) => tag.trim())
@@ -119,6 +123,13 @@ export async function POST(request: Request) {
       return Response.json({ error: "Use a JPG, PNG, or WebP cover smaller than 10 MB." }, { status: 400 });
     }
 
+    const db = getDb();
+    const existingRooms = await db.select({ room: stories.room }).from(stories);
+    const room = canonicalRoomName(
+      requestedRoom,
+      existingRooms.map(({ room: existingRoom }) => existingRoom),
+    );
+
     const id = crypto.randomUUID();
     const audioKey = `stories/${id}/audio`;
     const coverKey = `stories/${id}/cover`;
@@ -132,7 +143,7 @@ export async function POST(request: Request) {
       await env.BUCKET.put(coverKey, cover.stream(), {
         httpMetadata: { contentType: cover.type },
       });
-      const [row] = await getDb()
+      const [row] = await db
         .insert(stories)
         .values({
           id,
@@ -148,7 +159,7 @@ export async function POST(request: Request) {
           audioKey,
           audioType: audio.type,
           audioName: storedAudioName,
-          room: room || "Unsorted Universes",
+          room,
         })
         .returning();
       return Response.json({ story: toClientStory(row) }, { status: 201 });

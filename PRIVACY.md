@@ -60,10 +60,15 @@ uploading sensitive media.
 Keep original stories and covers somewhere else. Offline browser copies are a
 convenience, not a backup.
 
-The current interface has no delete action. Correct deletion means removing the
-D1 row and both matching R2 objects. Do not remove only one side unless you
-understand the storage model, and remember that a separately saved browser copy
-must be cleared from that device too.
+The authenticated story-detail delete action requires explicit confirmation. It
+removes the story's D1 row and matching R2 audio and cover objects. D1 and R2
+cannot share one transaction, so a partial failure is reported clearly and the
+deletion is safe to retry.
+
+After the server-side deletion succeeds, the app makes a best-effort attempt to
+remove that story's explicitly saved audio and cover from the current browser's
+Cache Storage. It cannot remotely erase offline copies stored in another browser
+profile or on another device; clear those copies on each device that saved them.
 
 ## Release privacy gate
 

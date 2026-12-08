@@ -16,6 +16,8 @@ spinning emerald vinyl player.
 - Vinyl now-playing screen with 15-second skips, speed control, and sleep timer
 - Android-friendly PWA shell and lock-screen Media Session controls
 - Explicit offline saving for individual stories
+- Confirmed, authenticated story deletion across D1 and R2, with best-effort
+  cleanup of the current browser's matching offline copy
 - The emerald interface, custom icon set, backgrounds, fonts, and synthetic sample covers
 - One small configuration file for the app name, listener name, tagline, welcome copy, and narrator hint
 - No personal stories, audio, account details, live deployment IDs, passwords, or credentials
@@ -29,7 +31,7 @@ secret. Nobody receives access to the project owner's library or data.
 Choose **Use this template** on GitHub, create a **private** repository, and
 follow [Build your own private library](docs/SETUP.md). The guide includes a
 copy-and-paste Codex prompt, a privacy check, Android installation steps, and a
-five-minute test ritual.
+disposable-story test ritual.
 
 To change the words, artwork, icons, or colours, follow
 [Personalise your library](docs/PERSONALIZE.md).
@@ -102,7 +104,12 @@ the only backup.
 
 ## Current limits
 
-- There is no delete button yet. Removing a story requires deleting its D1 row and both R2 objects together.
+- Story deletion removes the D1 record and matching R2 audio and cover objects,
+  but D1, R2, and browser Cache Storage cannot share one transaction. A failure
+  is reported clearly and the deletion can be retried.
+- After a successful deletion, the app makes a best-effort attempt to remove
+  that story's explicitly saved offline audio and cover from the current browser.
+  Copies in other browser profiles or devices cannot be erased remotely.
 - Offline saving is per browser profile and is not separate encryption.
 - The service worker saves only stories chosen for offline use; it does not promise that every screen works forever without a connection.
 - The upload route accepts audio up to 80 MB and covers up to 10 MB. In practice, an MP3 below roughly 50 MB and a cover below 2 MB are kinder to mobile connections.

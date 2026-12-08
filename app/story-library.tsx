@@ -19,6 +19,7 @@ import {
   EmeraldForward15Icon,
   EmeraldHomeIcon,
   EmeraldLibraryIcon,
+  EmeraldMenuIcon,
   EmeraldNavFavouritesIcon,
   EmeraldNowPlayingIcon,
   EmeraldPauseIcon,
@@ -45,6 +46,12 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
+import {
+  DEFAULT_ROOM,
+  canonicalRoomName,
+  displayRoomName,
+  roomComparisonKey,
+} from "@/lib/story-metadata";
 
 type Story = {
   id: string;
@@ -113,6 +120,65 @@ const demoStories: Story[] = [
 
 type View = "welcome" | "home" | "rooms" | "library" | "player" | "favourites";
 type BrowseView = "home" | "rooms" | "library" | "favourites";
+
+const OFFLINE_CACHE_NAME = "in-every-room-audio-v1";
+
+function tagComparisonKey(tag: string) {
+  return tag.trim().toLocaleLowerCase("en-US");
+}
+
+function compareLabels(left: string, right: string) {
+  return left.localeCompare(right, "en", { sensitivity: "base" }) || left.localeCompare(right, "en");
+}
+
+function chooseMostUsedVariant(variants: Map<string, number>) {
+  return [...variants.entries()]
+    .sort(([leftLabel, leftCount], [rightLabel, rightCount]) =>
+      rightCount - leftCount || compareLabels(leftLabel, rightLabel),
+    )[0]?.[0] ?? "";
+}
+
+function canonicalRoomOptions(stories: Story[]) {
+  const grouped = new Map<string, { count: number; variants: Map<string, number> }>();
+
+  stories.forEach((story) => {
+    const label = displayRoomName(story.room);
+    const key = roomComparisonKey(label);
+    const group = grouped.get(key) ?? { count: 0, variants: new Map<string, number>() };
+    group.count += 1;
+    group.variants.set(label, (group.variants.get(label) ?? 0) + 1);
+    grouped.set(key, group);
+  });
+
+  return [...grouped.values()]
+    .map((group) => ({ label: chooseMostUsedVariant(group.variants), count: group.count }))
+    .sort((left, right) => right.count - left.count || compareLabels(left.label, right.label))
+    .map((group) => group.label);
+}
+
+function mostUsedMoodTags(stories: Story[]) {
+  const grouped = new Map<string, { count: number; variants: Map<string, number> }>();
+
+  stories.forEach((story) => {
+    const seenInStory = new Set<string>();
+    story.tags.forEach((rawTag) => {
+      const label = rawTag.trim();
+      const key = tagComparisonKey(label);
+      if (!key || seenInStory.has(key)) return;
+      seenInStory.add(key);
+      const group = grouped.get(key) ?? { count: 0, variants: new Map<string, number>() };
+      group.count += 1;
+      group.variants.set(label, (group.variants.get(label) ?? 0) + 1);
+      grouped.set(key, group);
+    });
+  });
+
+  return [...grouped.values()]
+    .map((group) => ({ label: chooseMostUsedVariant(group.variants), count: group.count }))
+    .sort((left, right) => right.count - left.count || compareLabels(left.label, right.label))
+    .slice(0, 3)
+    .map((group) => group.label);
+}
 
 function progressPercent(story: Story) {
   if (!story.durationSeconds || story.durationSeconds <= 0) return 0;
@@ -268,17 +334,33 @@ export function StoryLibrary() {
     };
   }, [current]);
 
-  const visibleStories = useMemo(() => {
+  const scopedStories = useMemo(() => {
     const base = view === "favourites"
       ? allStories.filter((story) => favourites.includes(story.id))
       : allStories;
-    const inRoom = activeRoom
-      ? base.filter((story) => (story.room?.trim() || "Unsorted Universes") === activeRoom)
+    return activeRoom
+      ? base.filter((story) => roomComparisonKey(story.room) === roomComparisonKey(activeRoom))
       : base;
-    return filter === "All"
-      ? inRoom
-      : inRoom.filter((story) => story.tags.includes(filter));
-  }, [activeRoom, allStories, favourites, filter, view]);
+  }, [activeRoom, allStories, favourites, view]);
+
+  const moodFilters = useMemo(() => mostUsedMoodTags(scopedStories), [scopedStories]);
+  const existingUploadedRooms = useMemo(
+    () => canonicalRoomOptions(allStories.filter((story) => story.uploaded)),
+    [allStories],
+  );
+  const effectiveFilter = filter === "All" || moodFilters.some(
+    (tag) => tagComparisonKey(tag) === tagComparisonKey(filter),
+  )
+    ? filter
+    : "All";
+
+  const visibleStories = useMemo(() => {
+    return effectiveFilter === "All"
+      ? scopedStories
+      : scopedStories.filter((story) =>
+        story.tags.some((tag) => tagComparisonKey(tag) === tagComparisonKey(effectiveFilter)),
+      );
+  }, [effectiveFilter, scopedStories]);
 
   const searchResults = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -317,6 +399,7 @@ export function StoryLibrary() {
         ? existing.filter((storyId) => storyId !== id)
         : [...existing, id],
     );
+    if (view === "favourites") setFilter("All");
     const story = allStories.find((candidate) => candidate.id === id);
     if (story?.uploaded) {
       fetch("/api/stories/" + id, {
@@ -411,8 +494,78 @@ export function StoryLibrary() {
     }
   }
 
+  async function deleteStory(story: Story) {
+    if (!story.uploaded) throw new Error("Only uploaded stories can be deleted.");
+
+    const response = await fetch("/api/stories/" + encodeURIComponent(story.id), {
+      method: "DELETE",
+    });
+    const data = await response.json().catch(() => ({})) as { error?: string };
+    if (!response.ok) {
+      throw new Error(data.error || "The story could not be deleted. Please try again.");
+    }
+
+    let offlineCleanupFailed = false;
+    if ("caches" in window) {
+      try {
+        const cache = await caches.open(OFFLINE_CACHE_NAME);
+        const cachedResources = [story.audioUrl, story.cover].filter(
+          (resource): resource is string => Boolean(resource),
+        );
+        await Promise.all(
+          cachedResources.map((resource) => cache.delete(resource, { ignoreSearch: true })),
+        );
+      } catch {
+        offlineCleanupFailed = true;
+      }
+    }
+
+    const remainingUploads = allStories.filter(
+      (candidate) => candidate.uploaded && candidate.id !== story.id,
+    );
+    const nextStories = remainingUploads.length ? remainingUploads : demoStories;
+
+    if (current.id === story.id) {
+      const audio = audioRef.current;
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      setPlaying(false);
+      setHasPlaybackSession(false);
+      setSleepMinutes(0);
+      setProgress([0]);
+      lastProgressSave.current = 0;
+      setCurrent(nextStories[0]);
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.playbackState = "none";
+      }
+    }
+
+    setAllStories(nextStories);
+    setFavourites((existing) => existing.filter((id) => id !== story.id));
+    setFilter("All");
+    setSelected(null);
+    if (
+      activeRoom &&
+      !nextStories.some((candidate) =>
+        roomComparisonKey(candidate.room) === roomComparisonKey(activeRoom),
+      )
+    ) {
+      setActiveRoom(null);
+    }
+
+    if (offlineCleanupFailed) {
+      toast.warning("Story deleted, but its offline copy could not be cleared. Clear this app’s site data to remove it.");
+    } else {
+      toast.success("Story deleted from this library.");
+    }
+  }
+
   function storyAdded(story: Story) {
     setAllStories((existing) => [story, ...existing.filter((candidate) => candidate.uploaded)]);
+    setFilter("All");
     if (!current.audioUrl && !hasPlaybackSession) {
       setCurrent(story);
       setProgress([progressPercent(story)]);
@@ -439,6 +592,9 @@ export function StoryLibrary() {
   const showMiniPlayer = Boolean(
     hasPlaybackSession && current.audioUrl && view !== "player" && view !== "welcome",
   );
+  const selectedRoom = selected
+    ? canonicalRoomName(selected.room, allStories.map((story) => story.room))
+    : DEFAULT_ROOM;
   const ambience = selected
     ? "library"
     : view === "home"
@@ -463,6 +619,7 @@ export function StoryLibrary() {
                 onUploadOpen={setUploadOpen}
                 onAdded={storyAdded}
                 onHome={() => navigate("home")}
+                existingRooms={existingUploadedRooms}
               />
             ) : null}
 
@@ -479,6 +636,14 @@ export function StoryLibrary() {
                   onFavourite={() => toggleFavourite(selected.id)}
                   onPlay={() => beginStory(selected)}
                   onOffline={() => saveOffline(selected)}
+                  roomName={selectedRoom}
+                  onRoom={() => {
+                    setSelected(null);
+                    setActiveRoom(selectedRoom);
+                    setFilter("All");
+                    setView("library");
+                  }}
+                  onDelete={() => deleteStory(selected)}
                 />
               ) : view === "player" ? (
                 <Player
@@ -535,7 +700,8 @@ export function StoryLibrary() {
                     setActiveRoom(null);
                     setView("rooms");
                   }}
-                  filter={filter}
+                  filter={effectiveFilter}
+                  filters={moodFilters}
                   onFilter={setFilter}
                   favourites={favourites}
                   onFavourite={toggleFavourite}
@@ -555,13 +721,11 @@ export function StoryLibrary() {
               />
             ) : null}
 
-            {view !== "player" ? (
-              <EmeraldNav
-                view={view}
-                onNavigate={navigate}
-                onPlayer={openFullPlayer}
-              />
-            ) : null}
+            <EmeraldNav
+              view={view}
+              onNavigate={navigate}
+              onPlayer={openFullPlayer}
+            />
           </>
         )}
 
@@ -640,11 +804,13 @@ function EmeraldHeader({
   onUploadOpen,
   onAdded,
   onHome,
+  existingRooms,
 }: {
   uploadOpen: boolean;
   onUploadOpen: (open: boolean) => void;
   onAdded: (story: Story) => void;
   onHome: () => void;
+  existingRooms: string[];
 }) {
   return (
     <header className="emerald-header">
@@ -666,7 +832,7 @@ function EmeraldHeader({
             <EmeraldAddIcon />
           </button>
         </SheetTrigger>
-        <UploadStorySheet onAdded={onAdded} />
+        <UploadStorySheet onAdded={onAdded} existingRooms={existingRooms} />
       </Sheet>
     </header>
   );
@@ -821,6 +987,7 @@ function Library({
   activeRoom,
   onLeaveRoom,
   filter,
+  filters,
   onFilter,
   favourites,
   onFavourite,
@@ -834,6 +1001,7 @@ function Library({
   activeRoom: string | null;
   onLeaveRoom: () => void;
   filter: string;
+  filters: string[];
   onFilter: (filter: string) => void;
   favourites: string[];
   onFavourite: (id: string) => void;
@@ -853,7 +1021,7 @@ function Library({
         <span>{subtitle}</span>
       </header>
       <div className="emerald-filters" aria-label="Filter stories">
-        {["All", "Tender", "Dark", "Strange"].map((item) => (
+        {["All", ...filters].map((item) => (
           <button
             type="button"
             key={item}
@@ -967,6 +1135,9 @@ function StoryDetail({
   onFavourite,
   onPlay,
   onOffline,
+  roomName,
+  onRoom,
+  onDelete,
 }: {
   story: Story;
   favourite: boolean;
@@ -974,7 +1145,44 @@ function StoryDetail({
   onFavourite: () => void;
   onPlay: () => void;
   onOffline: () => void;
+  roomName: string;
+  onRoom: () => void;
+  onDelete: () => Promise<void>;
 }) {
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteIntentRef = useRef<HTMLButtonElement | null>(null);
+  const keepStoryRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!optionsOpen) return;
+    (confirmingDelete ? keepStoryRef : deleteIntentRef).current?.focus();
+  }, [confirmingDelete, optionsOpen]);
+
+  function changeOptionsOpen(open: boolean) {
+    if (!open && deleting) return;
+    setOptionsOpen(open);
+    if (!open) {
+      setConfirmingDelete(false);
+      setDeleteError("");
+    }
+  }
+
+  async function confirmDelete() {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await onDelete();
+    } catch (problem) {
+      setDeleteError(
+        problem instanceof Error ? problem.message : "The story could not be deleted. Please try again.",
+      );
+      setDeleting(false);
+    }
+  }
+
   return (
     <article className="emerald-view emerald-detail-view">
       <button type="button" className="emerald-floating-back" onClick={onBack} aria-label="Back">
@@ -988,10 +1196,10 @@ function StoryDetail({
         <h2>{story.title}</h2>
         <p className="emerald-detail-meta">{story.duration} · {story.kind}</p>
         <p className="emerald-detail-description">{story.description}</p>
-        <div className="emerald-tags">
-          {story.tags.map((tag) => <span key={tag}>{tag}</span>)}
-        </div>
-        <div className="emerald-detail-actions">
+        <button type="button" className="emerald-detail-room" onClick={onRoom}>
+          <small>Room:</small> <span>{roomName}</span>
+        </button>
+        <div className={"emerald-detail-actions " + (story.uploaded ? "has-options" : "")}>
           <button type="button" className="emerald-primary-action" onClick={onPlay}>
             <EmeraldPlayIcon /> {canResume(story) ? "Resume story" : "Play story"}
           </button>
@@ -1012,6 +1220,74 @@ function StoryDetail({
           >
             <EmeraldDownloadIcon />
           </button>
+          {story.uploaded ? (
+            <Sheet open={optionsOpen} onOpenChange={changeOptionsOpen}>
+              <SheetTrigger asChild>
+                <button type="button" className="emerald-round-action" aria-label="More story options">
+                  <EmeraldMenuIcon />
+                </button>
+              </SheetTrigger>
+              <SheetContent
+                side="bottom"
+                className="emerald-story-options-sheet"
+                showCloseButton={!deleting}
+              >
+                <SheetHeader>
+                  <SheetTitle>{confirmingDelete ? "Delete this story?" : "Story options"}</SheetTitle>
+                  <SheetDescription>
+                    {confirmingDelete
+                      ? `“${story.title}” will be removed from this library.`
+                      : "A quiet corner for the things you do not need every day."}
+                  </SheetDescription>
+                </SheetHeader>
+                {confirmingDelete ? (
+                  <div className="emerald-delete-confirmation" aria-busy={deleting}>
+                    <p>
+                      Its audio, cover, saved progress, and favourite will be removed. This cannot be undone.
+                    </p>
+                    {deleteError ? <p className="emerald-delete-error" role="alert">{deleteError}</p> : null}
+                    <div>
+                      <button
+                        type="button"
+                        className="emerald-delete-cancel"
+                        ref={keepStoryRef}
+                        onClick={() => {
+                          setConfirmingDelete(false);
+                          setDeleteError("");
+                        }}
+                        disabled={deleting}
+                      >
+                        Keep story
+                      </button>
+                      <button
+                        type="button"
+                        className="emerald-delete-confirm"
+                        onClick={() => void confirmDelete()}
+                        disabled={deleting}
+                      >
+                        {deleting ? "Closing the room…" : "Delete story"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="emerald-story-options">
+                    <button
+                      type="button"
+                      className="emerald-delete-intent"
+                      ref={deleteIntentRef}
+                      onClick={() => {
+                        setConfirmingDelete(true);
+                        setDeleteError("");
+                      }}
+                    >
+                      <span>Delete story</span>
+                      <small>Remove its audio and artwork from this library</small>
+                    </button>
+                  </div>
+                )}
+              </SheetContent>
+            </Sheet>
+          ) : null}
         </div>
         <div className="emerald-story-facts">
           <span>Narrated by {story.narrator}</span>
@@ -1148,12 +1424,12 @@ function Rooms({
   onChoose: (room: string) => void;
 }) {
   const rooms = useMemo(() => {
-    const grouped = new Map<string, Story[]>();
-    stories.forEach((story) => {
-      const room = story.room?.trim() || "Unsorted Universes";
-      grouped.set(room, [...(grouped.get(room) ?? []), story]);
-    });
-    return [...grouped.entries()].map(([name, roomStories]) => ({ name, stories: roomStories }));
+    return canonicalRoomOptions(stories).map((name) => ({
+      name,
+      stories: stories.filter((story) =>
+        roomComparisonKey(story.room) === roomComparisonKey(name),
+      ),
+    }));
   }, [stories]);
 
   return (
@@ -1270,9 +1546,16 @@ function EmeraldNavButton({
   );
 }
 
-function UploadStorySheet({ onAdded }: { onAdded: (story: Story) => void }) {
+function UploadStorySheet({
+  onAdded,
+  existingRooms,
+}: {
+  onAdded: (story: Story) => void;
+  existingRooms: string[];
+}) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [roomValue, setRoomValue] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1281,6 +1564,7 @@ function UploadStorySheet({ onAdded }: { onAdded: (story: Story) => void }) {
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const audio = form.get("audio");
+    form.set("room", canonicalRoomName(roomValue, existingRooms));
 
     if (audio instanceof File) {
       form.set("durationSeconds", String(await readAudioDuration(audio)));
@@ -1291,6 +1575,7 @@ function UploadStorySheet({ onAdded }: { onAdded: (story: Story) => void }) {
       const data = await response.json() as { story?: Story; error?: string };
       if (!response.ok || !data.story) throw new Error(data.error || "The upload did not finish.");
       formElement.reset();
+      setRoomValue("");
       onAdded(data.story);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "The upload did not finish.");
@@ -1334,7 +1619,36 @@ function UploadStorySheet({ onAdded }: { onAdded: (story: Story) => void }) {
           <div className="form-grid">
             <Field>
               <FieldLabel htmlFor="story-room">Room</FieldLabel>
-              <Input id="story-room" name="room" placeholder="Rainy Evenings" />
+              <Input
+                id="story-room"
+                name="room"
+                value={roomValue}
+                onChange={(event) => setRoomValue(event.target.value)}
+                list="story-room-options"
+                autoComplete="off"
+                placeholder="Rainy Evenings"
+              />
+              <datalist id="story-room-options">
+                {existingRooms.map((room) => <option value={room} key={room} />)}
+              </datalist>
+              <p className="emerald-room-helper">
+                Choose an existing room or name a new one. Blank stories rest in {DEFAULT_ROOM}.
+              </p>
+              {existingRooms.length ? (
+                <div className="emerald-room-suggestions" aria-label="Existing rooms">
+                  {existingRooms.map((room) => (
+                    <button
+                      type="button"
+                      key={room}
+                      onClick={() => setRoomValue(room)}
+                      aria-pressed={roomComparisonKey(roomValue) === roomComparisonKey(room)}
+                      disabled={uploading}
+                    >
+                      {room}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </Field>
             <Field>
               <FieldLabel htmlFor="story-tags">Mood tags</FieldLabel>
