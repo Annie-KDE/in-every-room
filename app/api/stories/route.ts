@@ -1,0 +1,163 @@
+import { desc } from "drizzle-orm";
+import { env } from "cloudflare:workers";
+import { getDb } from "@/db";
+import { stories } from "@/db/schema";
+import { requireApiUser } from "@/app/api/auth";
+import { isSameOriginRequest } from "@/app/library-auth";
+
+const MAX_AUDIO_BYTES = 80 * 1024 * 1024;
+const MAX_COVER_BYTES = 10 * 1024 * 1024;
+const AUDIO_TYPES = new Set([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/ogg",
+  "audio/wav",
+  "audio/webm",
+]);
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const AUDIO_EXTENSIONS = new Map([
+  ["audio/mpeg", "mp3"],
+  ["audio/mp4", "m4a"],
+  ["audio/aac", "aac"],
+  ["audio/ogg", "ogg"],
+  ["audio/wav", "wav"],
+  ["audio/webm", "webm"],
+]);
+
+function safeTags(raw: string) {
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((tag) => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function toClientStory(row: typeof stories.$inferSelect) {
+  return {
+    id: row.id,
+    universe: row.universe,
+    title: row.title,
+    narrator: row.narrator,
+    kind: row.kind,
+    description: row.description,
+    duration: row.durationSeconds
+      ? `${Math.max(1, Math.round(row.durationSeconds / 60))} min`
+      : "New story",
+    minutes: Math.max(1, Math.round(row.durationSeconds / 60)),
+    durationSeconds: row.durationSeconds,
+    tags: safeTags(row.tags),
+    cover: `/api/stories/${row.id}/cover`,
+    audioUrl: `/api/stories/${row.id}/audio`,
+    room: row.room,
+    isFavourite: row.isFavourite,
+    progressSeconds: row.progressSeconds,
+    createdAt: row.createdAt,
+    uploaded: true,
+  };
+}
+
+export async function GET() {
+  const unauthorized = await requireApiUser();
+  if (unauthorized) return unauthorized;
+
+  try {
+    const rows = await getDb().select().from(stories).orderBy(desc(stories.createdAt));
+    return Response.json(
+      { stories: rows.map(toClientStory) },
+      { headers: { "cache-control": "private, no-store" } },
+    );
+  } catch (error) {
+    console.error("Unable to load stories", error);
+    return Response.json({ error: "Your library could not be loaded just now." }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  const unauthorized = await requireApiUser();
+  if (unauthorized) return unauthorized;
+
+  if (!isSameOriginRequest(request)) {
+    return Response.json(
+      { error: "Cross-origin request rejected." },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
+  }
+
+  if (!env.BUCKET) {
+    return Response.json({ error: "Story storage is unavailable." }, { status: 503 });
+  }
+
+  try {
+    const form = await request.formData();
+    const title = String(form.get("title") ?? "").trim();
+    const narrator = String(form.get("narrator") ?? "").trim();
+    const description = String(form.get("description") ?? "").trim();
+    const kind = String(form.get("kind") ?? "A narrated story").trim();
+    const room = String(form.get("room") ?? "Unsorted Universes").trim();
+    const tags = String(form.get("tags") ?? "")
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const universe = Number.parseInt(String(form.get("universe") ?? ""), 10);
+    const durationSeconds = Math.max(0, Number.parseInt(String(form.get("durationSeconds") ?? "0"), 10) || 0);
+    const audio = form.get("audio");
+    const cover = form.get("cover");
+
+    if (!title || !narrator || !Number.isFinite(universe) || universe < 1) {
+      return Response.json({ error: "Add a title, narrator, and universe number." }, { status: 400 });
+    }
+    if (!(audio instanceof File) || !(cover instanceof File)) {
+      return Response.json({ error: "Choose both an MP3 and a cover image." }, { status: 400 });
+    }
+    if (!AUDIO_TYPES.has(audio.type) || audio.size > MAX_AUDIO_BYTES) {
+      return Response.json({ error: "Use an audio file smaller than 80 MB." }, { status: 400 });
+    }
+    if (!IMAGE_TYPES.has(cover.type) || cover.size > MAX_COVER_BYTES) {
+      return Response.json({ error: "Use a JPG, PNG, or WebP cover smaller than 10 MB." }, { status: 400 });
+    }
+
+    const id = crypto.randomUUID();
+    const audioKey = `stories/${id}/audio`;
+    const coverKey = `stories/${id}/cover`;
+    const storedAudioName = `story-audio.${AUDIO_EXTENSIONS.get(audio.type) ?? "bin"}`;
+
+    await env.BUCKET.put(audioKey, audio.stream(), {
+      httpMetadata: { contentType: audio.type, contentDisposition: `inline; filename="${storedAudioName}"` },
+    });
+
+    try {
+      await env.BUCKET.put(coverKey, cover.stream(), {
+        httpMetadata: { contentType: cover.type },
+      });
+      const [row] = await getDb()
+        .insert(stories)
+        .values({
+          id,
+          universe,
+          title,
+          narrator,
+          description,
+          kind: kind || "A narrated story",
+          tags: JSON.stringify(tags),
+          durationSeconds,
+          coverKey,
+          coverType: cover.type,
+          audioKey,
+          audioType: audio.type,
+          audioName: storedAudioName,
+          room: room || "Unsorted Universes",
+        })
+        .returning();
+      return Response.json({ story: toClientStory(row) }, { status: 201 });
+    } catch (error) {
+      await Promise.allSettled([env.BUCKET.delete(audioKey), env.BUCKET.delete(coverKey)]);
+      throw error;
+    }
+  } catch (error) {
+    console.error("Unable to add story", error);
+    return Response.json({ error: "The story could not be added. Your files were not kept." }, { status: 500 });
+  }
+}

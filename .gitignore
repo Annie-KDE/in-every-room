@@ -1,0 +1,58 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# generated app and Worker output
+/.next/
+/.vinext/
+/dist/
+/.cloudflare/
+/.wrangler/
+/out/
+next-env.d.ts
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# local secrets (the harmless example remains tracked)
+.env*
+.dev.vars*
+!/.env.example
+
+# personal audio, database exports, and deployment archives never belong here
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.flac
+*.ogg
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.zip
+
+# Checkout-local execution profile and tool state; never publish them.
+/.agents/
+/.codex/
+/outputs/
+/work/
+*.tsbuildinfo

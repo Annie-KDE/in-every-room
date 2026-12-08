@@ -1,0 +1,1 @@
+CREATE INDEX `idx_stories_created_at` ON `stories` (`created_at`);

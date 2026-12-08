@@ -1,0 +1,119 @@
+.library-login {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 28px;
+  color: #f5ead9;
+  background: #031a13 url("/emerald/welcome-gateway.png") center / cover no-repeat;
+}
+
+.library-login__shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0, 15, 11, .26), rgba(0, 11, 8, .82)),
+    radial-gradient(circle at 50% 30%, transparent, rgba(0, 9, 6, .58) 78%);
+}
+
+.library-login__card {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 390px);
+  padding: 34px 28px 30px;
+  border: 1px solid rgba(224, 169, 82, .62);
+  border-radius: 28px;
+  background: rgba(2, 31, 23, .86);
+  box-shadow: 0 30px 90px rgba(0, 9, 6, .72);
+  text-align: center;
+  backdrop-filter: blur(18px);
+}
+
+.library-login__eyebrow {
+  margin: 0 0 14px;
+  color: #eab25f;
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .27em;
+  text-transform: uppercase;
+}
+
+.library-login__moon {
+  display: block;
+  color: #f5c277;
+  font-size: 2rem;
+  line-height: 1;
+  text-shadow: 0 0 20px rgba(240, 178, 91, .55);
+}
+
+.library-login h1 {
+  margin: 10px 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 12vw, 3.8rem);
+  font-weight: 380;
+  line-height: .96;
+  letter-spacing: -.05em;
+}
+
+.library-login__copy {
+  margin: 0 auto 25px;
+  color: #d3c7b6;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  line-height: 1.45;
+}
+
+.library-login form {
+  display: grid;
+  gap: 11px;
+  text-align: left;
+}
+
+.library-login label {
+  color: #e8d9c4;
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.library-login input[type="password"] {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 15px;
+  border: 1px solid rgba(224, 169, 82, .55);
+  border-radius: 14px;
+  outline: 0;
+  background: rgba(0, 18, 12, .72);
+  color: #fff3df;
+  font: inherit;
+}
+
+.library-login input[type="password"]:focus-visible {
+  border-color: #efbd70;
+  box-shadow: 0 0 0 3px rgba(239, 189, 112, .16);
+}
+
+.library-login__error {
+  margin: 1px 0 2px;
+  color: #ffd2be;
+  font-size: .83rem;
+  line-height: 1.35;
+}
+
+.library-login button {
+  min-height: 52px;
+  margin-top: 5px;
+  border: 1px solid #e1aa54;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(21, 86, 62, .96), rgba(4, 48, 34, .96));
+  color: #fff0d9;
+  box-shadow: 0 0 22px rgba(222, 164, 73, .2);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+
+.library-login button span {
+  margin-left: 6px;
+  color: #f1bd6e;
+}
