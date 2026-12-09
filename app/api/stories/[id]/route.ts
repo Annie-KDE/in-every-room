@@ -55,7 +55,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     );
   }
 
-  if (!env.BUCKET) {
+  const storage = env.STORAGE_BACKEND === "r2" ? env.MEDIA_R2 : env.MEDIA_KV;
+  if (!storage) {
     return Response.json(
       { error: "Story storage is unavailable." },
       { status: 503, headers: NO_STORE_HEADERS },
@@ -90,8 +91,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const audioKey = story?.audioKey ?? `stories/${id}/audio`;
   const coverKey = story?.coverKey ?? `stories/${id}/cover`;
   const storageResults = await Promise.allSettled([
-    env.BUCKET.delete(audioKey),
-    env.BUCKET.delete(coverKey),
+    storage.delete(audioKey),
+    storage.delete(coverKey),
   ]);
   const storageFailures = storageResults.filter(
     (result): result is PromiseRejectedResult => result.status === "rejected",

@@ -20,8 +20,8 @@ deployed URL from an incognito window after every deployment or access change.
 - `.env`, `.env.production`, `.dev.vars`, or other real secret files
 - Cloudflare API tokens, passwords, private keys, session cookies, or account exports
 - Generated `.cloudflare`, `dist`, dependency, or local runtime directories
-- Audio exports, database files, backups, bucket exports, or deployment archives
-- D1/R2 identifiers or logs that reveal private story data when they are not needed in source
+- Audio exports, database files, backups, KV or R2 exports, or deployment archives
+- D1, KV, or R2 identifiers and logs that reveal private story data when they are not needed in source
 
 The `.gitignore` and privacy checker cover common cases. Always inspect the
 staged diff too; a guardrail is useful, but it does not possess clairvoyance.
@@ -33,7 +33,7 @@ staged diff too; a guardrail is useful, but it does not possess clairvoyance.
 3. Rotate any exposed Cloudflare token in the Cloudflare dashboard.
 4. Remember that rotating `SESSION_SECRET` signs every browser out.
 5. Remove the secret from Git history, not only the newest file, before making a repository visible again.
-6. Check D1, R2, Worker, and access logs for unexpected activity without publishing private contents.
+6. Check D1, the selected KV or R2 store, Worker, and access logs for unexpected activity without publishing private contents.
 
 ## Report a problem
 

@@ -1,0 +1,39 @@
+name: Verify both storage editions
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Use the supported Node.js version
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.0
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run source and privacy checks
+        run: |
+          npm test
+          npm run privacy:check
+          npm run lint
+          npm run typecheck
+
+      - name: Build the Free Edition
+        run: npm run build:free
+
+      - name: Build the Roomier Edition
+        run: npm run build:roomier

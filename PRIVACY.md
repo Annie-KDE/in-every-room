@@ -1,7 +1,8 @@
 # Privacy model
 
 In Every Room is a single-person library. Each installation has its own
-Cloudflare Worker, D1 database, R2 bucket, library password, and session secret.
+Cloudflare Worker, D1 database, chosen Workers KV namespace or R2 bucket,
+library password, and session secret.
 It does not connect to the project owner's private app or data.
 
 ## What the repository contains
@@ -14,7 +15,7 @@ It does not connect to the project owner's private app or data.
 ## What each installation stores
 
 - **D1:** story text, tags, room, duration, favourite state, listening progress, and storage keys
-- **R2:** cover and audio bytes
+- **Workers KV or R2:** cover and audio bytes, depending on the selected edition
 - **Secure session cookie:** a signed expiry token; the password itself is not stored in the cookie
 - **Browser Cache Storage:** stories explicitly saved for offline listening
 - **Browser and media-session state:** normal state needed for playback and PWA installation
@@ -29,8 +30,8 @@ ownership column: everyone who knows one deployment's password shares that
 library and can change it. Give every listener a separate deployment and do not
 share the password casually.
 
-The R2 bucket is not the only privacy boundary. The application routes can serve
-its objects, so the password, signed session, HTTPS deployment, and secret
+The media store is not the only privacy boundary. The application routes can
+serve its values or objects, so the password, signed session, HTTPS deployment, and secret
 handling all matter.
 
 Use a unique random password of at least 16 characters. The starter currently
@@ -61,9 +62,9 @@ Keep original stories and covers somewhere else. Offline browser copies are a
 convenience, not a backup.
 
 The authenticated story-detail delete action requires explicit confirmation. It
-removes the story's D1 row and matching R2 audio and cover objects. D1 and R2
-cannot share one transaction, so a partial failure is reported clearly and the
-deletion is safe to retry.
+removes the story's D1 row and matching KV values or R2 objects. D1 and the media
+store cannot share one transaction, so a partial failure is reported clearly
+and the deletion is safe to retry.
 
 After the server-side deletion succeeds, the app makes a best-effort attempt to
 remove that story's explicitly saved audio and cover from the current browser's
@@ -75,8 +76,9 @@ profile or on another device; clear those copies on each device that saved them.
 Before sharing source from a customised copy:
 
 1. Run `npm run privacy:check`.
-2. Run `npm run audit:runtime`, `npm run lint`, `npm run typecheck`, and `npm run build`.
+2. Run `npm run audit:runtime`, `npm run lint`, `npm run typecheck`, `npm test`,
+   `npm run build:free`, and `npm run build:roomier`.
 3. Review every staged file and the staged diff.
-4. Confirm no ignored `.env*` file, database export, bucket export, or media file was forced into Git.
+4. Confirm no ignored `.env*` file, database export, KV or R2 export, or media file was forced into Git.
 5. Confirm the repository has clean template history rather than copied private history.
 6. Verify repository visibility and collaborators after pushing.

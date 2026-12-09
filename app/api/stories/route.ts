@@ -8,9 +8,14 @@ import {
   canonicalRoomName,
   displayRoomName,
 } from "@/lib/story-metadata";
+import {
+  MAX_COVER_BYTES,
+  type MediaObjectMetadata,
+  type StorageBackend,
+  maxAudioBytesFor,
+  mediaObjectMetadata,
+} from "@/lib/media-storage";
 
-const MAX_AUDIO_BYTES = 80 * 1024 * 1024;
-const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const AUDIO_TYPES = new Set([
   "audio/mpeg",
   "audio/mp4",
@@ -28,6 +33,46 @@ const AUDIO_EXTENSIONS = new Map([
   ["audio/wav", "wav"],
   ["audio/webm", "webm"],
 ]);
+
+function activeStorageBackend(): StorageBackend {
+  return env.STORAGE_BACKEND === "r2" ? "r2" : "kv";
+}
+
+function storageIsConfigured(backend: StorageBackend): boolean {
+  return backend === "r2" ? Boolean(env.MEDIA_R2) : Boolean(env.MEDIA_KV);
+}
+
+async function putMedia(
+  backend: StorageBackend,
+  key: string,
+  file: File,
+  metadata: MediaObjectMetadata,
+) {
+  if (backend === "r2") {
+    if (!env.MEDIA_R2) throw new Error("R2 media storage is unavailable.");
+    await env.MEDIA_R2.put(key, file.stream(), {
+      httpMetadata: {
+        contentType: metadata.contentType,
+        contentDisposition: metadata.contentDisposition,
+      },
+    });
+    return;
+  }
+
+  if (!env.MEDIA_KV) throw new Error("KV media storage is unavailable.");
+  await env.MEDIA_KV.put(key, file.stream(), { metadata });
+}
+
+async function deleteMedia(backend: StorageBackend, ...keys: string[]) {
+  if (backend === "r2") {
+    if (!env.MEDIA_R2) throw new Error("R2 media storage is unavailable.");
+    await Promise.all(keys.map((key) => env.MEDIA_R2!.delete(key)));
+    return;
+  }
+
+  if (!env.MEDIA_KV) throw new Error("KV media storage is unavailable.");
+  await Promise.all(keys.map((key) => env.MEDIA_KV!.delete(key)));
+}
 
 function safeTags(raw: string) {
   try {
@@ -89,7 +134,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!env.BUCKET) {
+  const backend = activeStorageBackend();
+  if (!storageIsConfigured(backend)) {
     return Response.json({ error: "Story storage is unavailable." }, { status: 503 });
   }
 
@@ -116,8 +162,13 @@ export async function POST(request: Request) {
     if (!(audio instanceof File) || !(cover instanceof File)) {
       return Response.json({ error: "Choose both an MP3 and a cover image." }, { status: 400 });
     }
-    if (!AUDIO_TYPES.has(audio.type) || audio.size > MAX_AUDIO_BYTES) {
-      return Response.json({ error: "Use an audio file smaller than 80 MB." }, { status: 400 });
+    const maxAudioBytes = maxAudioBytesFor(backend);
+    if (!AUDIO_TYPES.has(audio.type) || audio.size > maxAudioBytes) {
+      const maxAudioMegabytes = Math.round(maxAudioBytes / (1024 * 1024));
+      return Response.json(
+        { error: `Use an audio file no larger than ${maxAudioMegabytes} MB.` },
+        { status: 400 },
+      );
     }
     if (!IMAGE_TYPES.has(cover.type) || cover.size > MAX_COVER_BYTES) {
       return Response.json({ error: "Use a JPG, PNG, or WebP cover smaller than 10 MB." }, { status: 400 });
@@ -135,14 +186,24 @@ export async function POST(request: Request) {
     const coverKey = `stories/${id}/cover`;
     const storedAudioName = `story-audio.${AUDIO_EXTENSIONS.get(audio.type) ?? "bin"}`;
 
-    await env.BUCKET.put(audioKey, audio.stream(), {
-      httpMetadata: { contentType: audio.type, contentDisposition: `inline; filename="${storedAudioName}"` },
-    });
+    await putMedia(
+      backend,
+      audioKey,
+      audio,
+      mediaObjectMetadata(
+        audio.type,
+        audio.size,
+        `inline; filename="${storedAudioName}"`,
+      ),
+    );
 
     try {
-      await env.BUCKET.put(coverKey, cover.stream(), {
-        httpMetadata: { contentType: cover.type },
-      });
+      await putMedia(
+        backend,
+        coverKey,
+        cover,
+        mediaObjectMetadata(cover.type, cover.size),
+      );
       const [row] = await db
         .insert(stories)
         .values({
@@ -164,11 +225,16 @@ export async function POST(request: Request) {
         .returning();
       return Response.json({ story: toClientStory(row) }, { status: 201 });
     } catch (error) {
-      await Promise.allSettled([env.BUCKET.delete(audioKey), env.BUCKET.delete(coverKey)]);
+      await Promise.allSettled([deleteMedia(backend, audioKey, coverKey)]);
       throw error;
     }
   } catch (error) {
     console.error("Unable to add story", error);
-    return Response.json({ error: "The story could not be added. Your files were not kept." }, { status: 500 });
+    const storageHint = backend === "kv"
+      ? " The Free Edition may have reached its 1 GB storage allowance or today’s write limit."
+      : "";
+    return Response.json({
+      error: `The story could not be added and its files were not kept.${storageHint}`,
+    }, { status: 500 });
   }
 }

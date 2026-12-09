@@ -52,6 +52,11 @@ import {
   displayRoomName,
   roomComparisonKey,
 } from "@/lib/story-metadata";
+import {
+  MAX_COVER_BYTES,
+  type StorageBackend,
+  maxAudioBytesFor,
+} from "@/lib/media-storage";
 
 type Story = {
   id: string;
@@ -223,7 +228,7 @@ function greetingForNow() {
   return `${greeting}, ${appConfig.ownerName}`;
 }
 
-export function StoryLibrary() {
+export function StoryLibrary({ storageBackend }: { storageBackend: StorageBackend }) {
   const [view, setView] = useState<View>("welcome");
   const [returnView, setReturnView] = useState<BrowseView>("home");
   const [selected, setSelected] = useState<Story | null>(null);
@@ -620,6 +625,7 @@ export function StoryLibrary() {
                 onAdded={storyAdded}
                 onHome={() => navigate("home")}
                 existingRooms={existingUploadedRooms}
+                storageBackend={storageBackend}
               />
             ) : null}
 
@@ -805,12 +811,14 @@ function EmeraldHeader({
   onAdded,
   onHome,
   existingRooms,
+  storageBackend,
 }: {
   uploadOpen: boolean;
   onUploadOpen: (open: boolean) => void;
   onAdded: (story: Story) => void;
   onHome: () => void;
   existingRooms: string[];
+  storageBackend: StorageBackend;
 }) {
   return (
     <header className="emerald-header">
@@ -832,7 +840,11 @@ function EmeraldHeader({
             <EmeraldAddIcon />
           </button>
         </SheetTrigger>
-        <UploadStorySheet onAdded={onAdded} existingRooms={existingRooms} />
+        <UploadStorySheet
+          onAdded={onAdded}
+          existingRooms={existingRooms}
+          storageBackend={storageBackend}
+        />
       </Sheet>
     </header>
   );
@@ -1549,9 +1561,11 @@ function EmeraldNavButton({
 function UploadStorySheet({
   onAdded,
   existingRooms,
+  storageBackend,
 }: {
   onAdded: (story: Story) => void;
   existingRooms: string[];
+  storageBackend: StorageBackend;
 }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -1559,18 +1573,29 @@ function UploadStorySheet({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setUploading(true);
     setError("");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const audio = form.get("audio");
+    const cover = form.get("cover");
     form.set("room", canonicalRoomName(roomValue, existingRooms));
 
-    if (audio instanceof File) {
-      form.set("durationSeconds", String(await readAudioDuration(audio)));
+    const maxAudioBytes = maxAudioBytesFor(storageBackend);
+    if (audio instanceof File && audio.size > maxAudioBytes) {
+      const maxAudioMegabytes = Math.round(maxAudioBytes / (1024 * 1024));
+      setError(`Choose an audio file no larger than ${maxAudioMegabytes} MB.`);
+      return;
+    }
+    if (cover instanceof File && cover.size > MAX_COVER_BYTES) {
+      setError("Choose a cover image no larger than 10 MB.");
+      return;
     }
 
+    setUploading(true);
     try {
+      if (audio instanceof File) {
+        form.set("durationSeconds", String(await readAudioDuration(audio)));
+      }
       const response = await fetch("/api/stories", { method: "POST", body: form });
       const data = await response.json() as { story?: Story; error?: string };
       if (!response.ok || !data.story) throw new Error(data.error || "The upload did not finish.");

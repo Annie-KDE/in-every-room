@@ -6,13 +6,55 @@ you begin. You need your own private repository, a Cloudflare account, Node.js
 pinned Cloudflare CLI also supports Node.js 22.23.x and 26.12.x, but not every
 in-between major release.
 
+## Before you begin: choose one edition
+
+Both editions create a private cloud library with the same interface, password
+door, Android installation, cross-device access, and D1 metadata database.
+
+### Free Edition — smaller, no R2 setup
+
+- Stores audio and covers in Workers KV.
+- Uses up to 1 GB of KV storage across the Cloudflare account.
+- Accepts audio up to 24 MiB and covers up to 10 MiB.
+- Does not use or require activating R2 or adding a payment method for R2.
+- Free-plan KV operations fail when their allowance is reached instead of
+  automatically becoming paid overage.
+
+Cloudflare currently publishes allowances of 100,000 KV reads and 1,000 writes
+per day, with a 25 MiB maximum for each value. At ordinary audiobook MP3 sizes,
+a mostly unused account can usually hold about 60–110 short stories and their
+covers. Other KV projects in the account share the 1 GB. Read the current
+[Workers KV pricing](https://developers.cloudflare.com/kv/platform/pricing/)
+and [Workers KV limits](https://developers.cloudflare.com/kv/platform/limits/).
+
+### Roomier Edition — R2 storage
+
+- Stores audio and covers in R2 Standard storage.
+- Includes Cloudflare's published 10 GB-month free storage allowance.
+- Accepts audio up to 80 MiB and covers up to 10 MiB.
+- Requires activating R2 with a billing profile and payment method.
+- Usage beyond R2's free allowance can be billed automatically.
+
+Cloudflare currently also publishes 1 million Class A operations, 10 million
+Class B operations, and free internet delivery in the monthly R2 allowance.
+Read the current [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+before deployment because platform allowances and rates can change.
+
+This guide covers only this project. Unrelated paid Cloudflare products or plan
+upgrades remain outside its setup.
+
+> **Do not switch an existing deployment's edition in place.** Changing the
+> binding does not migrate existing audio or covers between KV and R2. Keep the
+> edition that already holds the library until a documented migration path is
+> available.
+
 ## 1. Make your own private copy
 
 On GitHub, choose **Use this template**, then **Create a new repository**. Give
 it any name you like and select **Private**. A template copy starts with its own
 history and keeps later personal changes out of the public starter.
 
-Do not ask for access to somebody else's Worker, database, bucket, secrets, or
+Do not ask for access to somebody else's Worker, database, media namespace, secrets, or
 deployed app. Every listener should have her own small universe.
 
 Clone or open the new repository, then install its locked dependencies:
@@ -54,8 +96,23 @@ npm run audit
 npm run audit:runtime
 npm run lint
 npm run typecheck
-npm run build
-npm run dev
+npm test
+```
+
+Then preview the edition you chose.
+
+For **Free**:
+
+```powershell
+npm run build:free
+npm run dev:free
+```
+
+For **Roomier**:
+
+```powershell
+npm run build:roomier
+npm run dev:roomier
 ```
 
 Open the local address shown in the terminal. The password door should appear.
@@ -71,14 +128,18 @@ the password or privacy checks to make the local runtime start.
 
 ## 5. Let Codex do the Cloudflare setup
 
-If you prefer the human-sized version, give Codex this prompt:
+If you prefer the human-sized version, give Codex the prompt for your chosen
+edition.
+
+For **Free**:
 
 ```text
-Set up this repository as my own NEW private In Every Room Cloudflare Worker.
-Do not reuse or copy another person's Worker, D1 database, R2 bucket, secrets,
-deployment, or data. Keep the bindings named DB and BUCKET. Use the independent
-Vinext and cloudflare.config.ts setup already in this repository. Stop and let
-me complete Cloudflare sign-in myself. Help me choose a random library password
+Set up this repository as my own NEW private In Every Room Free Edition using
+mode free. Do not reuse or copy another person's Worker, D1 database, KV
+namespace, secrets, deployment, or data. Use the existing cloudflare.config.ts
+shape: Worker in-every-room-free, D1 database in-every-room-free-db, binding DB,
+KV binding MEDIA_KV, and STORAGE_BACKEND=kv. Do not create or enable R2. Stop and
+let me complete Cloudflare sign-in myself. Help me choose a random library password
 of at least 16 characters and a separate session secret of at least 32 random
 characters; never print or commit either value. Build the app, perform the first
 deployment with its secrets, identify the newly created D1 database ID, and
@@ -91,27 +152,57 @@ without a manual reload and remains absent after a refresh. Run the privacy,
 runtime audit, lint, typecheck, and build checks before declaring it finished.
 ```
 
+For **Roomier**:
+
+```text
+Set up this repository as my own NEW private In Every Room Roomier Edition using
+mode roomier. Do not reuse or copy another person's Worker, D1 database, R2
+bucket, secrets, deployment, or data. Use the existing cloudflare.config.ts
+shape: Worker in-every-room, D1 database in-every-room-db, binding DB, R2 bucket
+in-every-room-media through binding MEDIA_R2, and STORAGE_BACKEND=r2. Stop and
+let me complete Cloudflare sign-in and the protected R2 checkout myself. Help me
+choose a random library password of at least 16 characters and a separate session
+secret of at least 32 random characters; never print or commit either value.
+Build the app, perform the first deployment with its secrets, identify the newly
+created D1 database ID, and apply every SQL migration in drizzle/ in filename
+order with cf using --dir drizzle. Do not upload personal media. After deployment,
+verify in an incognito window that only the password door appears. Then use one
+disposable audio clip and cover to test upload, playback, seeking, favourite,
+progress saving, offline saving, and confirmed deletion. Verify the story
+disappears without a manual reload and remains absent after a refresh. Run the
+privacy, runtime audit, lint, typecheck, and both edition build checks before
+declaring it finished.
+```
+
 Cloudflare authentication is protected. Complete it yourself when the browser
 opens; do not paste account tokens into chat or source files.
 
-## 6. Enable R2 storage
+## 6. If you chose Roomier, enable R2
 
-Before deploying, open **Storage & databases → R2 → Overview** in the
-Cloudflare dashboard and complete the R2 checkout/subscription flow. Cloudflare
-currently includes a monthly free allowance, but R2 is usage-billed beyond that
-allowance and requires a billing profile with a payment method. Review the current
-[R2 pricing](https://developers.cloudflare.com/r2/pricing/) and set a billing
-budget alert before storing personal media.
+Free Edition readers should skip this section.
 
-The `cf` tool may offer to finish this during resource provisioning when the
-account has a verified email and billing profile. If it sends you to the
-dashboard instead, complete the R2 checkout there and run the deploy again.
+Before deploying Roomier, open **Storage & databases → R2 → Overview** in the
+Cloudflare dashboard and complete the R2 checkout. Cloudflare currently includes
+a monthly free allowance, but R2 is usage-billed beyond it and requires a billing
+profile with a payment method. Review the current
+[R2 pricing](https://developers.cloudflare.com/r2/pricing/) before storing media.
+
+The `cf` tool may offer to finish this during resource provisioning. If it sends
+you to the dashboard instead, complete the protected checkout yourself and run
+the Roomier deployment again. Do not paste payment details or account tokens into
+chat or source files.
 
 ## 7. Manual first deployment
 
-The project declares one Worker, one D1 database named `in-every-room-db`, one
-R2 bucket named `in-every-room-media`, and two required secrets in
-`cloudflare.config.ts`.
+Each edition has separate resources so that choosing one cannot accidentally
+replace the other:
+
+- **Free:** Worker `in-every-room-free`, D1 database `in-every-room-free-db`,
+  KV binding `MEDIA_KV`, and `STORAGE_BACKEND=kv`.
+- **Roomier:** Worker `in-every-room`, D1 database `in-every-room-db`, R2 bucket
+  `in-every-room-media` through `MEDIA_R2`, and `STORAGE_BACKEND=r2`.
+
+Both use the `DB`, `LIBRARY_PASSWORD`, and `SESSION_SECRET` bindings.
 
 Sign in:
 
@@ -128,8 +219,20 @@ dotenv variables before uploading them.
 
 ```powershell
 Copy-Item .env.example .env.production
-npm run build
-npx cf deploy --prebuilt --secrets-file .env.production
+```
+
+For **Free**:
+
+```powershell
+npm run build:free
+npx cf deploy --prebuilt --mode free --secrets-file .env.production
+```
+
+For **Roomier**:
+
+```powershell
+npm run build:roomier
+npx cf deploy --prebuilt --mode roomier --secrets-file .env.production
 ```
 
 The deployment output or the Cloudflare dashboard will show the ID of the new
@@ -145,13 +248,25 @@ prompts below, so the plaintext production file does not need to remain on disk.
 
 `cf d1 migrations apply` currently accepts a database **ID**, not the `DB`
 binding name. Do not paste somebody else's ID. After the first setup, ordinary
-code updates can use:
+code updates can use the matching command:
 
 ```powershell
-npm run deploy
+npm run deploy:free
+npm run deploy:roomier
 ```
 
+`npm run deploy` remains an alias for the original Roomier deployment. Use the
+explicit edition command when following this guide so the intended target stays
+obvious.
+
 If you rotate an existing secret, Cloudflare's current command shape is:
+
+```powershell
+npx cf workers secrets update LIBRARY_PASSWORD --worker in-every-room-free
+npx cf workers secrets update SESSION_SECRET --worker in-every-room-free
+```
+
+For Roomier, use:
 
 ```powershell
 npx cf workers secrets update LIBRARY_PASSWORD --worker in-every-room
@@ -190,7 +305,7 @@ Use a disposable audio clip and cover that contain no private information.
    explicitly saved audio and cover from this browser; copies saved in another
    browser or device must be cleared there.
 
-If those checks pass, the database, media storage, range streaming, state saving,
+If those checks pass, the database, chosen media storage, range streaming, state saving,
 offline cache, and deletion path are speaking to one another.
 
 ## 10. Install it on Android
@@ -207,7 +322,9 @@ while online before relying on an offline-saved story.
 ## 11. Add real stories carefully
 
 - Keep the originals somewhere else.
-- Prefer MP3 files below roughly 50 MB and JPEG or WebP covers below 2 MB.
+- Free Edition audio must be no larger than 24 MiB; Roomier accepts audio up to
+  80 MiB. Prefer JPEG or WebP covers below 2 MiB even though both editions accept
+  covers up to 10 MiB; smaller art preserves storage and mobile data.
 - Inspect or strip embedded ID3, EXIF, XMP, and similar metadata before upload. The app changes the served filename but does not rewrite the uploaded bytes.
 - On a shared, sold, or lost device, clear this app's stored site data to remove offline Cache Storage copies.
 

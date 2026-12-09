@@ -5,7 +5,9 @@ declare namespace Cloudflare {
   interface Env {
     ASSETS: Fetcher;
     DB: D1Database;
-    BUCKET: R2Bucket;
+    STORAGE_BACKEND: "kv" | "r2";
+    MEDIA_KV?: KVNamespace;
+    MEDIA_R2?: R2Bucket;
     LIBRARY_PASSWORD: string;
     SESSION_SECRET: string;
   }
